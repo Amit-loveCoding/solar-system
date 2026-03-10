@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Solar System — Meta Quest WebXR Lab</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+
+<!-- Three.js r128 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<!-- React 18 via CDN -->
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<!-- Babel for JSX -->
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<style>
+:root {
+  --col-bg:      #00020f;
+  --col-panel:   rgba(0,4,22,.92);
+  --col-border:  rgba(79,163,224,.18);
+  --col-accent:  #4fa3e0;
+  --col-gold:    #FDB813;
+  --col-green:   #3fffa2;
+  --col-red:     #ff5f52;
+  --col-text:    #c8ddf0;
+  --font-hud:    'Orbitron', monospace;
+  --font-mono:   'Share Tech Mono', monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;background:var(--col-bg);overflow:hidden;color:var(--col-text)}
+canvas{position:fixed;top:0;left:0;z-index:0}
+
+/* ── HUD OVERLAY ── */
+#hud{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:10}
+
+/* LEFT PANEL */
+#panel{
+  position:fixed;top:0;left:0;width:300px;height:100vh;
+  background:var(--col-panel);backdrop-filter:blur(18px);
+  border-right:1px solid var(--col-border);
+  display:flex;flex-direction:column;overflow-y:auto;
+  z-index:20;pointer-events:all;
+}
+::-webkit-scrollbar{width:3px}::-webkit-scrollbar-thumb{background:#1a2a3a}
+
+.logo{padding:20px 20px 12px}
+.logo-tag{font-family:var(--font-hud);font-size:8px;color:var(--col-green);letter-spacing:3px}
+.logo-sub{font-family:var(--font-hud);font-size:10px;color:var(--col-accent);letter-spacing:2px;margin-top:4px}
+.logo-title{font-family:var(--font-hud);font-size:22px;font-weight:900;color:#fff;line-height:1.1;margin-top:3px}
+.logo-mode{font-size:9px;color:var(--col-gold);margin-top:7px;letter-spacing:1px}
+
+.sec{padding:13px 18px;border-top:1px solid var(--col-border)}
+.sec-head{font-family:var(--font-hud);font-size:9px;color:var(--col-accent);letter-spacing:2px;margin-bottom:11px}
+
+.row{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+.lbl{font-family:var(--font-mono);font-size:10px;color:#89a}
+
+/* BUTTONS */
+.btn{
+  font-family:var(--font-hud);font-size:9px;letter-spacing:1px;
+  padding:6px 12px;border-radius:4px;cursor:pointer;transition:all .18s;
+  background:rgba(79,163,224,.1);border:1px solid rgba(79,163,224,.35);color:var(--col-accent);
+}
+.btn:hover{background:rgba(79,163,224,.25);border-color:var(--col-accent)}
+.btn.on{background:rgba(79,163,224,.32);border-color:#7dc8f5;color:#fff}
+.btn.red{border-color:rgba(255,95,82,.4);color:var(--col-red);background:rgba(255,80,60,.07)}
+.btn.red.on{background:rgba(255,80,60,.28);border-color:var(--col-red);color:#fff}
+.btn.green{border-color:rgba(63,255,162,.35);color:var(--col-green);background:rgba(63,255,162,.06);width:100%;padding:10px}
+.btn.green.on{background:rgba(63,255,162,.2);border-color:var(--col-green);animation:breathe 1.2s infinite}
+.btn.xr{
+  width:100%;padding:14px;margin-bottom:8px;
+  font-size:11px;letter-spacing:2px;
+  background:linear-gradient(135deg,rgba(63,255,162,.15),rgba(79,163,224,.15));
+  border:1px solid rgba(63,255,162,.5);color:var(--col-green);
+  border-radius:6px;position:relative;overflow:hidden;
+}
+.btn.xr::before{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;
+  background:linear-gradient(90deg,transparent,rgba(63,255,162,.15),transparent);
+  animation:shimmer 2.5s infinite}
+.btn.xr:hover{background:linear-gradient(135deg,rgba(63,255,162,.28),rgba(79,163,224,.25));border-color:var(--col-green)}
+.btn.xr.active{background:linear-gradient(135deg,rgba(63,255,162,.3),rgba(79,163,224,.3));color:#fff;border-color:#fff}
+.btn.xr:disabled{opacity:.35;cursor:not-allowed;animation:none}
+.btn.xr:disabled::before{animation:none}
+
+@keyframes shimmer{to{left:200%}}
+@keyframes breathe{0%,100%{opacity:1}50%{opacity:.55}}
+
+/* SLIDER */
+.slider-wrap{display:flex;flex-direction:column;gap:5px;margin-bottom:9px}
+input[type=range]{width:100%;accent-color:var(--col-accent);cursor:pointer;height:4px}
+.slider-val{font-family:var(--font-hud);font-size:10px;color:var(--col-gold);text-align:right}
+
+/* PLANET GRID */
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:8px}
+.pbtn{
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);
+  color:#ccc;font-family:var(--font-mono);font-size:10px;
+  padding:5px 7px;border-radius:4px;cursor:pointer;transition:all .2s;
+  display:flex;align-items:center;gap:6px;
+}
+.pbtn:hover{background:rgba(255,255,255,.09)}
+.pbtn.off{opacity:.3;text-decoration:line-through}
+.pdot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+
+/* BADGES */
+.badge{display:inline-block;background:rgba(79,163,224,.1);border:1px solid rgba(79,163,224,.25);
+  color:var(--col-accent);font-family:var(--font-hud);font-size:7.5px;padding:2px 6px;
+  border-radius:3px;margin-bottom:4px;letter-spacing:1px}
+
+/* VOICE */
+.voice-hints{font-family:var(--font-mono);font-size:9px;color:#445;line-height:1.9;margin-top:8px}
+#transcript{font-family:var(--font-mono);font-size:10px;color:var(--col-green);
+  margin-top:6px;min-height:14px;word-break:break-word}
+
+/* ── TOP BAR ── */
+#topbar{
+  position:fixed;top:16px;right:18px;display:flex;gap:8px;z-index:22;pointer-events:none;
+}
+.chip{
+  font-family:var(--font-hud);font-size:10px;padding:6px 13px;border-radius:5px;
+  background:rgba(0,0,0,.7);backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,0,.28);color:var(--col-gold);
+}
+.chip.run{border-color:rgba(63,255,162,.35);color:var(--col-green)}
+.chip.paused{border-color:rgba(255,95,82,.35);color:var(--col-red)}
+.chip.xr-active{border-color:rgba(63,255,162,.7);color:#fff;background:rgba(63,255,162,.15);animation:breathe 1.2s infinite}
+
+/* ── INFO CARD ── */
+#infocard{
+  position:fixed;bottom:24px;left:316px;width:264px;
+  background:rgba(0,6,24,.88);backdrop-filter:blur(12px);
+  border:1px solid var(--col-border);border-radius:8px;
+  padding:14px;z-index:22;pointer-events:none;
+  transition:border-color .3s;
+}
+#infocard h4{font-family:var(--font-hud);font-size:14px;color:#fff;margin-bottom:6px}
+#infocard p{font-family:var(--font-mono);font-size:11px;color:#9bc;line-height:1.6}
+
+/* ── LEGEND ── */
+#legend{
+  position:fixed;bottom:24px;right:18px;
+  background:rgba(0,4,18,.82);backdrop-filter:blur(8px);
+  border:1px solid var(--col-border);border-radius:8px;
+  padding:12px 16px;z-index:22;pointer-events:none;
+}
+#legend h4{font-family:var(--font-hud);font-size:8px;color:var(--col-accent);letter-spacing:2px;margin-bottom:8px}
+.li{font-family:var(--font-mono);font-size:10px;color:#9bc;display:flex;gap:8px;margin-bottom:4px}
+.li b{color:var(--col-accent)}
+
+/* ── XR STATUS BANNER ── */
+#xr-banner{
+  position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+  background:rgba(0,10,30,.95);border:2px solid var(--col-green);border-radius:12px;
+  padding:28px 40px;text-align:center;z-index:50;display:none;pointer-events:none;
+}
+#xr-banner h2{font-family:var(--font-hud);font-size:18px;color:var(--col-green);margin-bottom:8px}
+#xr-banner p{font-family:var(--font-mono);font-size:12px;color:#9bc}
+
+/* ── XR CROSSHAIR (shown in VR mode via canvas overlay) ── */
+#xr-ui-overlay{
+  position:fixed;top:0;left:0;width:100%;height:100%;
+  pointer-events:none;z-index:30;display:none;
+}
+
+/* TOOLTIP */
+#tip{
+  position:fixed;pointer-events:none;
+  background:rgba(0,10,30,.92);border:1px solid var(--col-accent);
+  border-radius:5px;padding:4px 10px;
+  font-family:var(--font-hud);font-size:10px;color:#fff;z-index:40;display:none;
+}
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+<div id="tip"></div>
+<div id="xr-banner"><h2>🥽 ENTERING VR</h2><p>Put on your Meta Quest headset.<br>Use controllers to interact with planets.</p></div>
+<div id="hud"></div>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+// ─────────────────────────────────────────────────────────────────
+// PLANET DATA
+// ─────────────────────────────────────────────────────────────────
+const PLANETS = [
+  {id:'mercury',name:'Mercury',r:.28,orbit:5.5, speed:4.74,color:0xb5b5b5,tiltDeg:.03,  rotSpeed:.004, hex:'#b5b5b5',fact:'Closest to the Sun — 1 year = 88 Earth days!'},
+  {id:'venus',  name:'Venus',  r:.46,orbit:8,   speed:3.50,color:0xe8c46a,tiltDeg:177.4,rotSpeed:.002, hex:'#e8c46a',fact:'Hottest planet — surface hits 465 °C!'},
+  {id:'earth',  name:'Earth',  r:.52,orbit:11.5,speed:2.98,color:0x4fa3e0,tiltDeg:23.5, rotSpeed:.01,  hex:'#4fa3e0',fact:'Our home — 1 orbit = 365.25 days.'},
+  {id:'mars',   name:'Mars',   r:.38,orbit:15.5,speed:2.41,color:0xc1440e,tiltDeg:25.2, rotSpeed:.009, hex:'#c1440e',fact:'The Red Planet — has the tallest volcano (Olympus Mons)!'},
+  {id:'jupiter',name:'Jupiter',r:1.3, orbit:22, speed:1.31,color:0xc88b3a,tiltDeg:3.1,  rotSpeed:.04,  hex:'#c88b3a',fact:'Largest planet — 1300 Earths fit inside!'},
+  {id:'saturn', name:'Saturn', r:1.1, orbit:29, speed:.97, color:0xe4d191,tiltDeg:26.7, rotSpeed:.038, hex:'#e4d191',fact:'Its iconic rings are made of ice and rock.'},
+  {id:'uranus', name:'Uranus', r:.8,  orbit:36, speed:.68, color:0x7de8e8,tiltDeg:97.8, rotSpeed:.03,  hex:'#7de8e8',fact:'Rotates on its side — axial tilt of 97.8°!'},
+  {id:'neptune',name:'Neptune',r:.75, orbit:42, speed:.54, color:0x3f54ba,tiltDeg:28.3, rotSpeed:.032, hex:'#3f54ba',fact:'Strongest winds in the solar system — 2100 km/h!'},
+];
+
+// ─────────────────────────────────────────────────────────────────
+// THREE.JS ENGINE (lives outside React)
+// ─────────────────────────────────────────────────────────────────
+let engine = null;
+
+function buildEngine(canvas, onSelect) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.xr.enabled = true; // ← WebXR
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 2000);
+  camera.position.set(0, 38, 70);
+  camera.lookAt(0, 0, 0);
+
+  // Lights
+  scene.add(new THREE.AmbientLight(0xffffff, 0.12));
+  const sunLight = new THREE.PointLight(0xfff5e0, 3, 400, 1.2);
+  scene.add(sunLight);
+
+  // Stars
+  (() => {
+    const pts = [];
+    for (let i = 0; i < 8000; i++) {
+      const u = Math.random() * Math.PI * 2, v = Math.acos(2 * Math.random() - 1), r = 300 + Math.random() * 200;
+      pts.push(r*Math.sin(v)*Math.cos(u), r*Math.sin(v)*Math.sin(u), r*Math.cos(v));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: .6, transparent: true, opacity: .85 })));
+  })();
+
+  // Sun
+  const sunMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(2.5, 48, 48),
+    new THREE.MeshStandardMaterial({ color: 0xFDB813, emissive: 0xff8800, emissiveIntensity: 1.5, roughness: .4 })
+  );
+  sunMesh.name = 'OBJ_Sun_Main';
+  sunMesh.userData = { name: '☀ Sun', fact: 'The Sun contains 99.8% of all mass in the solar system!', hex: '#FDB813', clickable: true };
+  scene.add(sunMesh);
+
+  // Sun glow
+  const gc = document.createElement('canvas'); gc.width = gc.height = 256;
+  const gctx = gc.getContext('2d');
+  const gr = gctx.createRadialGradient(128,128,0,128,128,128);
+  gr.addColorStop(0,'rgba(255,200,80,.95)'); gr.addColorStop(.35,'rgba(255,140,20,.4)'); gr.addColorStop(1,'rgba(0,0,0,0)');
+  gctx.fillStyle = gr; gctx.fillRect(0,0,256,256);
+  const glowMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(14, 14),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gc), transparent: true, depthWrite: false, side: THREE.DoubleSide })
+  );
+  scene.add(glowMesh);
+
+  // Asteroid belt
+  (() => {
+    const pts = [];
+    for (let i = 0; i < 1000; i++) {
+      const r = 18.5 + Math.random() * 2.5, a = Math.random() * Math.PI * 2, y = (Math.random()-.5)*.5;
+      pts.push(Math.cos(a)*r, y, Math.sin(a)*r);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x888888, size: .07, transparent: true, opacity: .5 })));
+  })();
+
+  // Planets
+  const planetMeshes = [], orbitRings = [], angles = [];
+
+  function makeTexture(color) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const ctx = c.getContext('2d');
+    const col = new THREE.Color(color);
+    const r = Math.round(col.r*255), g = Math.round(col.g*255), b = Math.round(col.b*255);
+    const tg = ctx.createLinearGradient(0,0,128,128);
+    tg.addColorStop(0, `rgba(${Math.min(r+50,255)},${Math.min(g+50,255)},${Math.min(b+50,255)},1)`);
+    tg.addColorStop(1, `rgba(${Math.round(r*.5)},${Math.round(g*.5)},${Math.round(b*.5)},1)`);
+    ctx.fillStyle = tg; ctx.fillRect(0,0,128,128);
+    return new THREE.CanvasTexture(c);
+  }
+
+  function makeOrbitRing(radius, hexColor) {
+    const pts = [];
+    for (let i = 0; i <= 128; i++) { const a = i/128*Math.PI*2; pts.push(new THREE.Vector3(Math.cos(a)*radius, 0, Math.sin(a)*radius)); }
+    const g = new THREE.BufferGeometry().setFromPoints(pts);
+    return new THREE.Line(g, new THREE.LineBasicMaterial({ color: new THREE.Color(hexColor), transparent: true, opacity: .22 }));
+  }
+
+  PLANETS.forEach((pd) => {
+    const ring = makeOrbitRing(pd.orbit, pd.hex);
+    ring.name = `PATH_${pd.name}_Orbit`;
+    scene.add(ring);
+    orbitRings.push(ring);
+
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(pd.r, 32, 32),
+      new THREE.MeshStandardMaterial({ map: makeTexture(pd.color), roughness: .75, metalness: .05 })
+    );
+    mesh.name = `OBJ_${pd.name}_Main`;
+    mesh.rotation.z = THREE.MathUtils.degToRad(pd.tiltDeg);
+    mesh.userData = { name: `🪐 ${pd.name}`, fact: pd.fact, hex: pd.hex, id: pd.id, clickable: true };
+    mesh.castShadow = true;
+    scene.add(mesh);
+    planetMeshes.push(mesh);
+
+    if (pd.id === 'saturn') {
+      const rm = new THREE.Mesh(
+        new THREE.RingGeometry(1.5, 2.5, 64),
+        new THREE.MeshBasicMaterial({ color: 0xc8b560, side: THREE.DoubleSide, transparent: true, opacity: .55 })
+      );
+      rm.rotation.x = Math.PI / 2.5;
+      mesh.add(rm);
+    }
+    angles.push(Math.random() * Math.PI * 2);
+  });
+
+  // Moon
+  const moonMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(.14, 16, 16),
+    new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 1 })
+  );
+  moonMesh.name = 'OBJ_Moon_Main';
+  scene.add(moonMesh);
+  let moonAngle = 0;
+
+  // ── WebXR Controllers (Meta Quest) ──────────────────────────
+  // Controller ray lines for pointing
+  const controllerLines = [];
+  for (let i = 0; i < 2; i++) {
+    const ctrl = renderer.xr.getController(i);
+    scene.add(ctrl);
+
+    // Ray line
+    const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,-30)]);
+    const ray = new THREE.Line(rayGeo, new THREE.LineBasicMaterial({ color: 0x3fffa2, transparent: true, opacity: .6 }));
+    ctrl.add(ray);
+    controllerLines.push(ray);
+
+    // Squeeze/select events for planet interaction
+    ctrl.addEventListener('selectstart', () => {
+      xrSelect(ctrl);
+    });
+
+    // Grip model (simple sphere at controller position)
+    const grip = renderer.xr.getControllerGrip(i);
+    grip.add(new THREE.Mesh(
+      new THREE.SphereGeometry(.03, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0x3fffa2, emissive: 0x3fffa2, emissiveIntensity: .5 })
+    ));
+    scene.add(grip);
+  }
+
+  // XR select — raycast from controller
+  function xrSelect(controller) {
+    const tempMatrix = new THREE.Matrix4();
+    tempMatrix.identity().extractRotation(controller.matrixWorld);
+    const ray = new THREE.Raycaster();
+    ray.ray.origin.setFromMatrixPosition(controller.matrixWorld);
+    ray.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+    const hits = ray.intersectObjects([sunMesh, ...planetMeshes]);
+    if (hits.length && hits[0].object.userData.clickable) {
+      onSelect(hits[0].object.userData);
+    }
+  }
+
+  // VR Camera rig — place user at good viewing distance
+  const xrRig = new THREE.Group();
+  xrRig.position.set(0, 1.6, 55); // standing height, pulled back
+  scene.add(xrRig);
+
+  // ── State refs (mutable, synced from React) ─────────────────
+  const state = {
+    paused: false,
+    speedMult: 1,
+    showOrbits: true,
+    hiddenPlanets: new Set(),
+    isXR: false,
+  };
+
+  // ── Raycaster for desktop mouse ──────────────────────────────
+  const raycaster = new THREE.Raycaster();
+  const ndcMouse = new THREE.Vector2();
+
+  canvas.addEventListener('click', e => {
+    if (state.isXR) return;
+    const rect = canvas.getBoundingClientRect();
+    ndcMouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    ndcMouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndcMouse, camera);
+    const hits = raycaster.intersectObjects([sunMesh, ...planetMeshes]);
+    if (hits.length && hits[0].object.userData.clickable) onSelect(hits[0].object.userData);
+  });
+
+  // Hover tooltip
+  const tip = document.getElementById('tip');
+  canvas.addEventListener('mousemove', e => {
+    if (state.isXR) return;
+    const rect = canvas.getBoundingClientRect();
+    ndcMouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    ndcMouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndcMouse, camera);
+    const hits = raycaster.intersectObjects([sunMesh, ...planetMeshes]);
+    if (hits.length) {
+      tip.style.display = 'block';
+      tip.style.left = (e.clientX + 14) + 'px';
+      tip.style.top = (e.clientY - 10) + 'px';
+      tip.textContent = hits[0].object.userData.name;
+      tip.style.color = hits[0].object.userData.hex || '#fff';
+      canvas.style.cursor = 'pointer';
+    } else {
+      tip.style.display = 'none';
+      canvas.style.cursor = 'default';
+    }
+  });
+
+  // ── Desktop orbit controls ───────────────────────────────────
+  let theta = .3, phi = 1.1, radius = 70;
+  const dragState = { down: false, x: 0, y: 0 };
+  const tgt = new THREE.Vector3();
+
+  function updateCam() {
+    camera.position.set(
+      tgt.x + radius * Math.sin(phi) * Math.sin(theta),
+      tgt.y + radius * Math.cos(phi),
+      tgt.z + radius * Math.sin(phi) * Math.cos(theta)
+    );
+    camera.lookAt(tgt);
+  }
+  updateCam();
+
+  canvas.addEventListener('mousedown', e => { dragState.down = true; dragState.x = e.clientX; dragState.y = e.clientY; });
+  window.addEventListener('mouseup', () => dragState.down = false);
+  window.addEventListener('mousemove', e => {
+    if (!dragState.down || state.isXR) return;
+    theta -= (e.clientX - dragState.x) * .005;
+    phi = Math.max(.1, Math.min(Math.PI - .1, phi + (e.clientY - dragState.y) * .005));
+    dragState.x = e.clientX; dragState.y = e.clientY;
+    updateCam();
+  });
+  canvas.addEventListener('wheel', e => {
+    if (state.isXR) return;
+    radius = Math.max(8, Math.min(200, radius + e.deltaY * .08));
+    updateCam();
+  }, { passive: true });
+
+  // ── Label projection ─────────────────────────────────────────
+  const labelDivs = [];
+  PLANETS.forEach(pd => {
+    const d = document.createElement('div');
+    d.style.cssText = `position:fixed;pointer-events:none;font-family:'Orbitron',monospace;font-size:9px;
+      color:${pd.hex};background:rgba(0,5,20,.78);padding:2px 7px;border-radius:3px;
+      border:1px solid ${pd.hex}44;white-space:nowrap;z-index:15;transform:translateX(-50%);display:none`;
+    d.textContent = pd.name;
+    document.body.appendChild(d);
+    labelDivs.push(d);
+  });
+
+  const W2 = window.innerWidth / 2, H2 = window.innerHeight / 2;
+  function projectLabel(mesh, lbl) {
+    const pos = new THREE.Vector3();
+    mesh.getWorldPosition(pos);
+    pos.project(camera);
+    if (pos.z > 1) { lbl.style.display = 'none'; return; }
+    lbl.style.display = 'block';
+    lbl.style.left = (pos.x * W2 + W2) + 'px';
+    lbl.style.top = (-pos.y * H2 + H2 - 20) + 'px';
+  }
+
+  // ── XR session management ────────────────────────────────────
+  let xrSession = null;
+
+  async function enterVR() {
+    if (!navigator.xr) return alert('WebXR not available on this browser. Use Meta Quest Browser.');
+    const supported = await navigator.xr.isSessionSupported('immersive-vr');
+    if (!supported) return alert('Immersive VR not supported. Please open on Meta Quest Browser.');
+
+    try {
+      xrSession = await navigator.xr.requestSession('immersive-vr', {
+        optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'layers']
+      });
+      renderer.xr.setSession(xrSession);
+      state.isXR = true;
+
+      // Position XR rig
+      xrRig.position.set(0, 0, 55);
+
+      document.getElementById('xr-banner').style.display = 'block';
+      setTimeout(() => document.getElementById('xr-banner').style.display = 'none', 3000);
+
+      xrSession.addEventListener('end', () => {
+        state.isXR = false;
+        xrSession = null;
+        engine.onXRChange(false);
+      });
+      engine.onXRChange(true);
+    } catch(err) {
+      console.error('XR session error:', err);
+      alert('Could not start VR session: ' + err.message);
+    }
+  }
+
+  async function exitVR() {
+    if (xrSession) { await xrSession.end(); }
+  }
+
+  // ── Animation loop ───────────────────────────────────────────
+  const clock = new THREE.Clock();
+  let earthPos = new THREE.Vector3();
+
+  function syncVisibility() {
+    PLANETS.forEach((pd, i) => {
+      const hidden = state.hiddenPlanets.has(pd.id);
+      planetMeshes[i].visible = !hidden;
+      orbitRings[i].visible = state.showOrbits && !hidden;
+      if (!hidden && state.showLabels && !state.isXR) projectLabel(planetMeshes[i], labelDivs[i]);
+      else labelDivs[i].style.display = 'none';
+      if (pd.id === 'earth') moonMesh.visible = !hidden;
+    });
+  }
+
+  renderer.setAnimationLoop(() => {
+    const dt = clock.getDelta();
+    sunMesh.rotation.y += 0.003;
+    glowMesh.lookAt(camera.position);
+
+    if (!state.paused) {
+      PLANETS.forEach((pd, i) => {
+        angles[i] += dt * (pd.speed / 12) * state.speedMult;
+        const x = Math.cos(angles[i]) * pd.orbit;
+        const z = Math.sin(angles[i]) * pd.orbit;
+        planetMeshes[i].position.set(x, 0, z);
+        planetMeshes[i].rotation.y += pd.rotSpeed * state.speedMult;
+        if (pd.id === 'earth') earthPos.set(x, 0, z);
+      });
+      moonAngle += dt * 2.5 * state.speedMult;
+      moonMesh.position.set(earthPos.x + Math.cos(moonAngle)*1.5, .15, earthPos.z + Math.sin(moonAngle)*1.5);
+    }
+
+    syncVisibility();
+    renderer.render(scene, camera);
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  return {
+    state,
+    enterVR,
+    exitVR,
+    isXRAvailable: () => !!navigator.xr,
+    onXRChange: () => {},  // overridden by React
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────
+// VOICE HOOK
+// ─────────────────────────────────────────────────────────────────
+function useVoice({ onCommand }) {
+  const [listening, setListening] = useState(false);
+  const [transcript, setTranscript] = useState('');
+  const recRef = useRef(null);
+
+  const toggle = useCallback(() => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { alert('Voice requires Chrome or Edge.'); return; }
+    if (listening) { recRef.current?.stop(); return; }
+    const rec = new SR();
+    recRef.current = rec;
+    rec.continuous = true; rec.interimResults = false; rec.lang = 'en-US';
+    rec.onresult = e => {
+      const t = e.results[e.results.length-1][0].transcript.trim();
+      setTranscript(t);
+      onCommand(t.toLowerCase());
+    };
+    rec.onend = () => setListening(false);
+    rec.start(); setListening(true);
+  }, [listening, onCommand]);
+
+  return { listening, transcript, toggle };
+}
+
+// ─────────────────────────────────────────────────────────────────
+// REACT APP
+// ─────────────────────────────────────────────────────────────────
+function App() {
+  const [paused, setPaused]             = useState(false);
+  const [speedMult, setSpeedMult]       = useState(1);
+  const [showOrbits, setShowOrbits]     = useState(true);
+  const [showLabels, setShowLabels]     = useState(true);
+  const [hiddenPlanets, setHiddenPlanets] = useState(new Set());
+  const [selected, setSelected]         = useState({ name: '☀ Solar System', fact: 'Click any planet or the Sun to learn more! Enter VR to explore in 3D space.', hex: '#FDB813' });
+  const [xrActive, setXrActive]         = useState(false);
+  const [xrSupported, setXrSupported]   = useState(null);
+  const engineRef = useRef(null);
+
+  // Boot Three.js engine once
+  useEffect(() => {
+    const canvas = document.getElementById('c');
+    engineRef.current = buildEngine(canvas, setSelected);
+    engineRef.current.onXRChange = (active) => setXrActive(active);
+
+    // Check WebXR support
+    if (navigator.xr) {
+      navigator.xr.isSessionSupported('immersive-vr').then(s => setXrSupported(s));
+    } else {
+      setXrSupported(false);
+    }
+    return () => { /* cleanup if needed */ };
+  }, []);
+
+  // Sync state to engine
+  useEffect(() => { if (engineRef.current) engineRef.current.state.paused = paused; }, [paused]);
+  useEffect(() => { if (engineRef.current) engineRef.current.state.speedMult = speedMult; }, [speedMult]);
+  useEffect(() => { if (engineRef.current) engineRef.current.state.showOrbits = showOrbits; }, [showOrbits]);
+  useEffect(() => { if (engineRef.current) engineRef.current.state.showLabels = showLabels; }, [showLabels]);
+  useEffect(() => { if (engineRef.current) engineRef.current.state.hiddenPlanets = hiddenPlanets; }, [hiddenPlanets]);
+
+  const togglePlanet = id => setHiddenPlanets(prev => {
+    const next = new Set(prev);
+    next.has(id) ? next.delete(id) : next.add(id);
+    return next;
+  });
+  const showAll = () => setHiddenPlanets(new Set());
+  const hideAll = () => setHiddenPlanets(new Set(PLANETS.map(p => p.id)));
+
+  // Voice commands
+  const handleVoiceCommand = useCallback(t => {
+    const info = (name, fact, hex) => setSelected({ name, fact, hex });
+    if (t.includes('pause') || t.includes('stop simulation'))       { setPaused(true);  info('Voice','⏸ Simulation paused','#f98'); }
+    else if (t.includes('resume') || t.includes('play'))            { setPaused(false); info('Voice','▶ Simulation resumed','#3fffa2'); }
+    else if (t.includes('increase speed') || t.includes('faster'))  { setSpeedMult(s => { const n=Math.min(s+.5,5); info('Voice','⚡ Speed ×'+n.toFixed(1),'#ff0'); return n; }); }
+    else if (t.includes('decrease speed') || t.includes('slower'))  { setSpeedMult(s => { const n=Math.max(s-.5,.1); info('Voice','🐢 Speed ×'+n.toFixed(1),'#0af'); return n; }); }
+    else if (t.includes('show all') || t.includes('show planets'))  { showAll(); info('Voice','🪐 All planets visible','#fff'); }
+    else if (t.includes('hide all'))                                  { hideAll(); info('Voice','All planets hidden','#888'); }
+    else if (t.includes('show orbit'))  { setShowOrbits(true);  info('Voice','Orbit paths visible','#4fa3e0'); }
+    else if (t.includes('hide orbit'))  { setShowOrbits(false); info('Voice','Orbit paths hidden','#4fa3e0'); }
+    else if (t.includes('enter vr') || t.includes('start vr'))      { handleEnterVR(); }
+    PLANETS.forEach(pd => {
+      const n = pd.name.toLowerCase();
+      if (t.includes('show ' + n)) { setHiddenPlanets(p => { const s=new Set(p); s.delete(pd.id); return s; }); info('Voice','Showing '+pd.name,pd.hex); }
+      if (t.includes('hide ' + n)) { setHiddenPlanets(p => { const s=new Set(p); s.add(pd.id); return s; }); info('Voice','Hidden '+pd.name,pd.hex); }
+    });
+  }, []);
+
+  const { listening, transcript, toggle: toggleVoice } = useVoice({ onCommand: handleVoiceCommand });
+
+  const handleEnterVR  = () => engineRef.current?.enterVR();
+  const handleExitVR   = () => engineRef.current?.exitVR();
+
+  // ── RENDER ──────────────────────────────────────────────────
+  return (
+    <>
+      {/* LEFT PANEL */}
+      <div id="panel">
+        <div className="logo">
+          <div className="logo-tag">K-12 VIRTUAL SCIENCE LAB</div>
+          <div className="logo-sub">GRADE 4–8 ASTRONOMY</div>
+          <div className="logo-title">SOLAR<br/>SYSTEM</div>
+          <div className="logo-mode">▸ META QUEST WEBXR EDITION</div>
+        </div>
+
+        {/* VR ENTRY */}
+        <div className="sec">
+          <div className="sec-head">META QUEST VR</div>
+          {!xrActive ? (
+            <button
+              className={`btn xr ${xrSupported === false ? '' : ''}`}
+              onClick={handleEnterVR}
+              disabled={xrSupported === false}
+              title={xrSupported === false ? 'Open in Meta Quest Browser' : 'Enter VR'}
+            >
+              🥽 &nbsp;ENTER IMMERSIVE VR
+            </button>
+          ) : (
+            <button className="btn xr active" onClick={handleExitVR}>
+              ✕ &nbsp;EXIT VR SESSION
+            </button>
+          )}
+          <div style={{ fontFamily:'var(--font-mono)', fontSize:9, color: xrSupported ? '#3fffa2' : '#f98', marginTop:4 }}>
+            {xrSupported === null && '⏳ Checking WebXR support…'}
+            {xrSupported === true  && '✔ WebXR Immersive VR supported'}
+            {xrSupported === false && '✘ Open in Meta Quest Browser for VR'}
+          </div>
+          <div style={{ fontFamily:'var(--font-mono)', fontSize:9, color:'#445', marginTop:6, lineHeight:1.7 }}>
+            In VR: Point controller ray at planets<br/>
+            Pull trigger to select &amp; learn facts<br/>
+            Thumbstick to adjust speed
+          </div>
+        </div>
+
+        {/* SIMULATION */}
+        <div className="sec">
+          <div className="sec-head">SIMULATION CONTROLS</div>
+          <div className="row">
+            <span className="lbl">ANIM_Simulation</span>
+            <button className={`btn red ${paused ? 'on' : ''}`} onClick={() => setPaused(p => !p)}>
+              {paused ? '▶ RESUME' : '⏸ PAUSE'}
+            </button>
+          </div>
+          <div className="slider-wrap">
+            <div className="row" style={{marginBottom:0}}>
+              <span className="lbl">ORBIT SPEED</span>
+              <span className="slider-val">×{speedMult.toFixed(1)}</span>
+            </div>
+            <input type="range" min="0.1" max="5" step="0.1" value={speedMult}
+              onChange={e => setSpeedMult(+e.target.value)} />
+          </div>
+        </div>
+
+        {/* DISPLAY */}
+        <div className="sec">
+          <div className="sec-head">DISPLAY OPTIONS</div>
+          <div className="row">
+            <span className="lbl">PATH_*_Orbit</span>
+            <button className={`btn ${showOrbits ? 'on' : ''}`} onClick={() => setShowOrbits(s => !s)}>
+              {showOrbits ? 'VISIBLE' : 'HIDDEN'}
+            </button>
+          </div>
+          <div className="row">
+            <span className="lbl">Planet Labels</span>
+            <button className={`btn ${showLabels ? 'on' : ''}`} onClick={() => setShowLabels(s => !s)}>
+              {showLabels ? 'VISIBLE' : 'HIDDEN'}
+            </button>
+          </div>
+        </div>
+
+        {/* PLANETS */}
+        <div className="sec">
+          <div className="sec-head">PLANET VISIBILITY</div>
+          <div className="pgrid">
+            {PLANETS.map(pd => (
+              <button key={pd.id} className={`pbtn ${hiddenPlanets.has(pd.id) ? 'off' : ''}`}
+                onClick={() => togglePlanet(pd.id)}>
+                <span className="pdot" style={{ background: pd.hex }}/>
+                {pd.name}
+              </button>
+            ))}
+          </div>
+          <div style={{ display:'flex', gap:6 }}>
+            <button className="btn" style={{flex:1}} onClick={showAll}>SHOW ALL</button>
+            <button className="btn" style={{flex:1}} onClick={hideAll}>HIDE ALL</button>
+          </div>
+        </div>
+
+        {/* VOICE */}
+        <div className="sec">
+          <div className="sec-head">VOICE COMMANDS</div>
+          <button className={`btn green ${listening ? 'on' : ''}`} onClick={toggleVoice}>
+            {listening ? '🎙 LISTENING…' : '🎙 ACTIVATE VOICE'}
+          </button>
+          <div className="voice-hints">
+            "Enter VR" · "Pause simulation" · "Increase speed"<br/>
+            "Show Earth" · "Hide Jupiter" · "Show all"
+          </div>
+          {transcript && <div id="transcript">🗣 "{transcript}"</div>}
+        </div>
+
+        {/* NAMING CONVENTIONS */}
+        <div className="sec" style={{marginTop:'auto', paddingBottom:20}}>
+          <div className="sec-head">NAMING CONVENTIONS</div>
+          {['OBJ_Sun_Main','OBJ_Earth_Main','OBJ_Moon_Main','PATH_Earth_Orbit','ANIM_Earth_Revolution'].map(n=>(
+            <div key={n}><span className="badge">{n}</span></div>
+          ))}
+        </div>
+      </div>
+
+      {/* TOP BAR */}
+      <div id="topbar">
+        <div className="chip">⚡ ×{speedMult.toFixed(1)}</div>
+        <div className={`chip ${xrActive ? 'xr-active' : paused ? 'paused' : 'run'}`}>
+          {xrActive ? '🥽 VR ACTIVE' : paused ? '⏸ PAUSED' : '▶ RUNNING'}
+        </div>
+      </div>
+
+      {/* INFO CARD */}
+      <div id="infocard" style={{ borderColor: selected.hex ? selected.hex + '44' : '' }}>
+        <h4 style={{ color: selected.hex || '#fff' }}>{selected.name}</h4>
+        <p>{selected.fact}</p>
+      </div>
+
+      {/* LEGEND */}
+      <div id="legend">
+        <h4>QUICK GUIDE</h4>
+        <div className="li"><b>🖱 Drag</b>Rotate view</div>
+        <div className="li"><b>🖱 Scroll</b>Zoom</div>
+        <div className="li"><b>👆 Click</b>Select object</div>
+        <div className="li"><b>🎙 Voice</b>Say commands</div>
+        <div className="li"><b>🥽 Quest</b>Trigger = select</div>
+      </div>
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
